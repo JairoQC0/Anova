@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <title>ANOVA 2x2</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+      :root {
+        --pink: #f8c8dc;
+        --mint: #bae8d4;
+        --cream: #fff9ea;
+        --text: #424242;
+        --border: #d8d8d8;
+      }
+      body {
+        font-family: "Segoe UI", sans-serif;
+        background: var(--cream);
+        margin: 0;
+      }
+      header {
+        text-align: center;
+        padding: 24px;
+        background: var(--pink);
+        font-size: 26px;
+        font-weight: 600;
+      }
+      .container {
+        max-width: 980px;
+        margin: auto;
+        padding: 25px;
+      }
+      .card {
+        background: #fff;
+        padding: 22px;
+        border-radius: 16px;
+        margin-bottom: 22px;
+        box-shadow: 0 3px 12px rgba(0, 0, 0, 0.05);
+        animation: fade 0.5s ease;
+      }
+      @keyframes fade {
+        from {
+          opacity: 0;
+        }
+        to {
+          opacity: 1;
+        }
+      }
+
+      .card h2 {
+        margin-top: 0;
+        margin-bottom: 10px;
+      }
+
+      input,
+      select {
+        width: 100%;
+        border: 1px solid var(--border);
+        padding: 12px;
+        border-radius: 8px;
+        font-size: 16px;
+        margin-top: 10px;
+        transition: 0.2s;
+        box-sizing: border-box;
+      }
+      input:focus,
+      select:focus {
+        border-color: var(--pink);
+        outline: none;
+        transform: scale(1.01);
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 14px;
+      }
+      th,
+      td {
+        padding: 12px;
+        border: 1px solid var(--border);
+        text-align: center;
+        font-size: 16px;
+      }
+      th {
+        background: var(--mint);
+      }
+
+      button {
+        background: var(--mint);
+        border: none;
+        padding: 14px 20px;
+        border-radius: 10px;
+        font-weight: 600;
+        font-size: 17px;
+        cursor: pointer;
+        margin-top: 14px;
+        transition: 0.3s;
+        width: 100%;
+      }
+      button:hover {
+        transform: scale(1.02);
+      }
+
+      #resultado,
+      #interpretacion {
+        display: none;
+        margin-top: 20px;
+        padding: 20px;
+        border-radius: 12px;
+        font-size: 17px;
+        line-height: 1.6;
+        animation: fadeDown 0.5s ease forwards;
+        opacity: 0;
+      }
+      @keyframes fadeDown {
+        from {
+          opacity: 0;
+          transform: translateY(10px);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+
+      #resultado {
+        background: #fff4b4;
+      }
+      #interpretacion {
+        background: #d6f8ed;
+      }
+
+      .loading {
+        display: none;
+        text-align: center;
+        padding: 18px;
+        font-size: 18px;
+        animation: pulse 0.9s infinite alternate;
+      }
+      @keyframes pulse {
+        from {
+          opacity: 0.5;
+        }
+        to {
+          opacity: 1;
+        }
+      }
+
+      canvas {
+        margin-top: 25px;
+        width: 100%;
+      }
+    </style>
+  </head>
+
+  <body>
+    <header>ANOVA 2×2</header>
+    <div class="container">
+      <div class="card">
+        <h2>Seleccionar ejemplo</h2>
+        <select id="ejemploSelect">
+          <option value="">Elegir</option>
+          <option value="1">Estrés × Música</option>
+          <option value="2">Terapia × Ruido</option>
+          <option value="3">Sueño × Cafeína</option>
+        </select>
+
+        <button onclick="cargarEjemplo()">Cargar ejemplo</button>
+      </div>
+
+      <div class="card">
+        <h2>Configurar factores</h2>
+
+        <label>Factor A</label>
+        <input id="factorA" placeholder="Ej: Terapia" />
+
+        <label>Niveles</label>
+        <input id="a1" placeholder="Nivel A1" />
+        <input id="a2" placeholder="Nivel A2" />
+
+        <label>Factor B</label>
+        <input id="factorB" placeholder="Ej: Ruido" />
+
+        <label>Niveles</label>
+        <input id="b1" placeholder="Nivel B1" />
+        <input id="b2" placeholder="Nivel B2" />
+      </div>
+
+      <div class="card">
+        <h2>Ingresar datos observados</h2>
+        <p>Separados por coma</p>
+
+        <table>
+          <tr>
+            <th></th>
+            <th>B1</th>
+            <th>B2</th>
+          </tr>
+          <tr>
+            <td>A1</td>
+            <td><input id="A1B1" /></td>
+            <td><input id="A1B2" /></td>
+          </tr>
+          <tr>
+            <td>A2</td>
+            <td><input id="A2B1" /></td>
+            <td><input id="A2B2" /></td>
+          </tr>
+        </table>
+
+        <button onclick="ejecutar()">Calcular ANOVA</button>
+
+        <div id="cargando" class="loading">Calculando...</div>
+
+        <div id="resultado"></div>
+        <div id="interpretacion"></div>
+        <canvas id="graficoANOVA"></canvas>
+      </div>
+    </div>
+
+    <script>
+      let grafico = null;
+
+      function arr(id) {
+        return document.getElementById(id).value.split(",").map(Number);
+      }
+      function media(a) {
+        return a.reduce((x, y) => x + y, 0) / a.length;
+      }
+      function SS(a) {
+        let m = media(a);
+        return a.reduce((x, y) => x + (y - m) ** 2, 0);
+      }
+
+      function ejecutar() {
+        cargando.style.display = "block";
+        resultado.style.display = "none";
+        interpretacion.style.display = "none";
+        if (grafico) grafico.destroy();
+
+        setTimeout(() => {
+          calcularANOVA();
+        }, 700);
+      }
+
+      function calcularANOVA() {
+        let A1B1 = arr("A1B1"),
+          A1B2 = arr("A1B2"),
+          A2B1 = arr("A2B1"),
+          A2B2 = arr("A2B2");
+        let total = [...A1B1, ...A1B2, ...A2B1, ...A2B2],
+          mG = media(total);
+
+        let m1 = media(A1B1),
+          m2 = media(A1B2),
+          m3 = media(A2B1),
+          m4 = media(A2B2);
+
+        let SSA =
+          (A1B1.length + A1B2.length) * ((m1 + m2) / 2 - mG) ** 2 +
+          (A2B1.length + A2B2.length) * ((m3 + m4) / 2 - mG) ** 2;
+        let SSB =
+          (A1B1.length + A2B1.length) * ((m1 + m3) / 2 - mG) ** 2 +
+          (A1B2.length + A2B2.length) * ((m2 + m4) / 2 - mG) ** 2;
+        let SSAB =
+          A1B1.length * (m1 - mG) ** 2 +
+          A1B2.length * (m2 - mG) ** 2 +
+          A2B1.length * (m3 - mG) ** 2 +
+          A2B2.length * (m4 - mG) ** 2 -
+          SSA -
+          SSB;
+        let SSW = SS(A1B1) + SS(A1B2) + SS(A2B1) + SS(A2B2);
+
+        let dfW = total.length - 4,
+          MSA = SSA,
+          MSB = SSB,
+          MSAB = SSAB,
+          MSW = SSW / dfW;
+        let FA = MSA / MSW,
+          FB = MSB / MSW,
+          FAB = MSAB / MSW;
+
+        cargando.style.display = "none";
+
+        resultado.style.display = "block";
+        resultado.innerHTML = `
+    <h3>Resultados numéricos</h3>
+    <table>
+    <tr><th>Medida</th><th>Valor</th><th>Interpretación</th></tr>
+    <tr><td>Media General</td><td>${mG.toFixed(
+      2
+    )}</td><td>Promedio total</td></tr>
+    <tr><td>SSA</td><td>${SSA.toFixed(2)}</td><td>Variación por A</td></tr>
+    <tr><td>SSB</td><td>${SSB.toFixed(2)}</td><td>Variación por B</td></tr>
+    <tr><td>SSAB</td><td>${SSAB.toFixed(
+      2
+    )}</td><td>Efecto combinado A+B</td></tr>
+    <tr><td>Error</td><td>${SSW.toFixed(2)}</td><td>Variación interna</td></tr>
+    </table>
+    <br>
+    <table>
+    <tr><th>F calculado</th><th>Valor</th><th>Representa</th></tr>
+    <tr><td>F(A)</td><td>${FA.toFixed(3)}</td><td>Influencia de A</td></tr>
+    <tr><td>F(B)</td><td>${FB.toFixed(3)}</td><td>Influencia de B</td></tr>
+    <tr><td>F(A×B)</td><td>${FAB.toFixed(3)}</td><td>Interacción</td></tr>
+    </table>`;
+
+        interpretacion.style.display = "block";
+        interpretacion.innerHTML =
+          (FA > 4 ? "A causa cambios<br>" : "A no parece influir<br>") +
+          (FB > 4
+            ? "B afecta significativamente<br>"
+            : "B no cambia mucho<br>") +
+          (FAB > 4
+            ? "Ambos juntos generan un efecto mayor"
+            : "No se ve interacción marcada");
+
+        grafico = new Chart(document.getElementById("graficoANOVA"), {
+          type: "line",
+          data: {
+            labels: ["Nivel 1", "Nivel 2"],
+            datasets: [
+              { label: "A1", data: [m1, m2], borderWidth: 3 },
+              { label: "A2", data: [m3, m4], borderWidth: 3 },
+            ],
+          },
+        });
+      }
+
+      function cargarEjemplo() {
+        let e = ejemploSelect.value;
+        if (e == "1") {
+          factorA.value = "Estrés";
+          a1.value = "Alto";
+          a2.value = "Bajo";
+          factorB.value = "Música";
+          b1.value = "Clásica";
+          b2.value = "Metal";
+          A1B1.value = "14,15,13";
+          A1B2.value = "18,20,19";
+          A2B1.value = "10,11,9";
+          A2B2.value = "13,14,12";
+        }
+        if (e == "2") {
+          factorA.value = "Terapia";
+          a1.value = "Presente";
+          a2.value = "Ausente";
+          factorB.value = "Ruido";
+          b1.value = "Bajo";
+          b2.value = "Alto";
+          A1B1.value = "16,17,15";
+          A1B2.value = "13,14,12";
+          A2B1.value = "10,11,9";
+          A2B2.value = "9,8,10";
+        }
+        if (e == "3") {
+          factorA.value = "Sueño";
+          a1.value = "6h";
+          a2.value = "8h";
+          factorB.value = "Cafeína";
+          b1.value = "Sin";
+          b2.value = "Con";
+          A1B1.value = "11,10,12";
+          A1B2.value = "14,15,16";
+          A2B1.value = "13,14,12";
+          A2B2.value = "18,17,19";
+        }
+      }
+    </script>
+  </body>
+</html>
